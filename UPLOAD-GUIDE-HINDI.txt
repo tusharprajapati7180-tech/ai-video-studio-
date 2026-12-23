@@ -1,0 +1,19 @@
+AI VIDEO STUDIO - UPLOAD GUIDE
+
+FOLDER STRUCTURE
+- index.html                 -> GitHub Pages repository root
+- README.md                  -> setup instructions
+- backend/Dockerfile         -> backend Docker image instructions
+- backend/app.py             -> backend server
+- backend/requirements.txt   -> Python dependencies
+
+IMPORTANT
+1. GitHub Pages hosts only the frontend (index.html). It does NOT run backend/app.py.
+2. Upload index.html to the ROOT of your existing GitHub repository and replace the old index.html.
+3. Upload README.md to the repository root (optional but recommended).
+4. Keep the backend folder together. Deploy it separately to a Docker-capable HTTPS hosting service.
+5. Configure APP_TOKEN, ALLOWED_ORIGIN, ANTHROPIC_API_KEY, VIDEO_API_URL and VIDEO_API_KEY as server-side environment variables only. Never put secret keys in index.html or GitHub.
+6. The video backend still needs a compatible video-generation API/adapter. This package does not include a video model or free GPU. No real video can be generated until that is configured.
+7. After backend deployment, enter its HTTPS URL and the APP_TOKEN in the app.
+
+Do not upload API keys, passwords, or private character assets to a public GitHub repository.

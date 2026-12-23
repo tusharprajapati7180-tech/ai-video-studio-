@@ -66,6 +66,24 @@ pre{background:#05040f;border-radius:10px;padding:10px;font-size:.72rem;overflow
 
 <main>
 <section class="card">
+  <h2 data-i="mTitle">Story to 80-second movie</h2>
+  <label class="f" for="server" data-i="mServer">Movie backend URL (https)</label>
+  <input type="url" id="server">
+  <label class="f" for="token" data-i="mToken">Your app password</label>
+  <input type="text" id="token" autocomplete="off" style="-webkit-text-security:disc">
+  <label class="f" for="pdf" data-i="mPdf">Story PDF (max 20 MB). Choose again to replace.</label>
+  <input type="file" id="pdf" accept=".pdf,application/pdf">
+  <div id="pdfInfo" class="hint"></div>
+  <label class="f" for="zip" data-i="mZip">Assets ZIP (max 200 MB): images named after characters, music.mp3, sfx_name.mp3</label>
+  <input type="file" id="zip" accept=".zip,application/zip">
+  <div id="zipInfo" class="hint"></div>
+  <button type="button" class="primary full" id="movieBtn" data-i="mGo">🎬 Make 80-second movie</button>
+  <progress id="bar" max="100" value="0" style="width:100%;margin-top:10px" hidden></progress>
+  <div id="step" class="hint" role="status"></div>
+  <button type="button" class="full" id="okBtn" data-i="mOk" hidden>Accept these cuts and continue</button>
+  <details id="planBox" hidden><summary data-i="mPlan">Movie plan</summary><pre id="plan" style="white-space:pre-wrap"></pre></details>
+</section>
+<section class="card">
   <div class="row seg" role="radiogroup">
     <label><input type="radio" name="mode" value="text" checked><span data-i="textMode">Text to Video</span></label>
     <label><input type="radio" name="mode" value="image"><span data-i="imageMode">Image to Video</span></label>
@@ -456,6 +474,69 @@ $('saveBtn').addEventListener('click', () => {
   say('saved');
   $('previewCard').scrollIntoView({ behavior: 'smooth' });
 });
+
+/* ============ STORY MOVIE ============ */
+Object.assign(HI,{mTitle:'कहानी से 80 सेकंड की फ़िल्म',mServer:'मूवी बैकएंड URL (https)',mToken:'आपका ऐप पासवर्ड',
+  mPdf:'कहानी की PDF (अधिकतम 20 MB)। बदलने के लिए दोबारा चुनें।',mZip:'ZIP (अधिकतम 200 MB): पात्र के नाम वाली इमेज, music.mp3, sfx_नाम.mp3',
+  mGo:'🎬 80 सेकंड की फ़िल्म बनाएँ',mOk:'ये कटौती मंज़ूर है, आगे बढ़ें',mPlan:'फ़िल्म की योजना'});
+const LIMIT={pdf:20,zip:200};
+let pdfUrl=null;
+function showFile(k){
+  const f=$(k).files[0],box=$(k+'Info'); box.textContent='';
+  if(k==='pdf'&&pdfUrl){URL.revokeObjectURL(pdfUrl);pdfUrl=null;}
+  if(!f) return;
+  if(!f.name.toLowerCase().endsWith('.'+k)||f.size>LIMIT[k]*1048576){$(k).value='';box.textContent='✖ '+k.toUpperCase()+', max '+LIMIT[k]+' MB';return;}
+  box.append(f.name+' ('+(f.size/1048576).toFixed(1)+' MB) ');
+  if(k==='pdf'){const a=document.createElement('a');pdfUrl=a.href=URL.createObjectURL(f);a.target='_blank';a.textContent='👁';a.style.color='#93c5fd';box.append(a,' ');}
+  const x=document.createElement('button');x.type='button';x.textContent='✕';x.setAttribute('aria-label','Remove');
+  x.onclick=()=>{$(k).value='';showFile(k);};box.append(x);
+}
+['pdf','zip'].forEach(k=>$(k).addEventListener('change',()=>showFile(k)));
+$('server').value=store.get('avs_server')||'';
+$('token').value=store.get('avs_token')||'';
+const base=()=>$('server').value.trim().replace(/\/+$/,'');
+const auth=()=>({Authorization:'Bearer '+$('token').value});
+function busy(b){$('movieBtn').disabled=$('genBtn').disabled=b;$('bar').hidden=!b;}
+
+function upload(form){return new Promise((ok,no)=>{
+  const x=new XMLHttpRequest();x.open('POST',base()+'/movies');x.setRequestHeader('Authorization',auth().Authorization);
+  x.upload.onprogress=e=>{if(e.lengthComputable){$('bar').value=e.loaded/e.total*100;$('step').textContent='Upload '+Math.round($('bar').value)+'%';}};
+  x.onload=()=>x.status<300?ok(JSON.parse(x.responseText)):no(new Error(x.status+' '+x.responseText.slice(0,200)));
+  x.onerror=()=>no(new Error(t('network')));x.send(form);
+});}
+
+async function follow(id){
+  busy(true);$('okBtn').hidden=true;
+  try{
+    for(;;){
+      const r=await fetch(base()+'/movies/'+id,{headers:auth()});
+      if(r.status===404){store.set('avs_job','');throw new Error('Job expired or server restarted');}
+      if(!r.ok) throw new Error('HTTP '+r.status);
+      const j=await r.json();
+      $('bar').value=j.progress;$('step').textContent=j.step+' ('+j.progress+'%)';
+      if(j.plan){$('planBox').hidden=false;$('plan').textContent=(j.files.length?'ZIP: '+j.files.join(', ')+'\n\n':'')+JSON.stringify(j.plan,null,2);}
+      if(j.status==='failed') throw new Error(j.step);
+      if(j.status==='approval'){$('planBox').hidden=$('planBox').open=false;$('planBox').hidden=false;$('planBox').open=true;$('okBtn').hidden=false;
+        $('step').textContent='⚠️ '+j.plan.omitted.join(' | ');
+        $('okBtn').onclick=async()=>{await fetch(base()+'/movies/'+id+'/approve',{method:'POST',headers:auth()});follow(id);};return;}
+      if(j.status==='done'){clearVideo();setStage(j.ratio);$('empty').hidden=true;videoUrl=base()+'/video/'+id;video.src=videoUrl;video.hidden=false;
+        store.set('avs_job','');$('previewCard').scrollIntoView();return;}
+      await new Promise(f=>setTimeout(f,4000));
+    }
+  }catch(e){$('step').textContent='✖ '+e.message;}
+  finally{busy(false);}
+}
+
+$('movieBtn').addEventListener('click',async()=>{
+  const pdf=$('pdf').files[0],zip=$('zip').files[0];
+  if(!base().startsWith('https://')||!$('token').value||!pdf){$('step').textContent='✖ URL (https), password, PDF';return;}
+  store.set('avs_server',base());store.set('avs_token',$('token').value);
+  const form=new FormData();form.append('pdf',pdf);if(zip)form.append('assets',zip);form.append('ratio',picked('ratio'));
+  busy(true);
+  try{const {id}=await upload(form);store.set('avs_job',id);await follow(id);}
+  catch(e){$('step').textContent='✖ '+e.message;busy(false);}
+});
+if(store.get('avs_job')&&base()) follow(store.get('avs_job'));
 
 $('endpoint').value = store.get('avs_api') || DEFAULT_ENDPOINT;
 setLang(store.get('avs_lang') === 'hi' ? 'hi' : 'en');

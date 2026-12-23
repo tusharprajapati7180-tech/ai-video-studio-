@@ -1,0 +1,8 @@
+fastapi
+uvicorn
+python-multipart
+anthropic
+edge-tts
+pdfplumber
+pillow
+requests
