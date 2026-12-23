@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0820">
+<title>AI VIDEO STUDIO</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--card:#151030;--line:#322a63;--text:#f1eefe;--muted:#a9a2d0;--grad:linear-gradient(135deg,#7c3aed,#2563eb)}
+body{font-family:system-ui,-apple-system,Roboto,"Noto Sans Devanagari",sans-serif;color:var(--text);line-height:1.5;
+  background:#090718 radial-gradient(ellipse at top,#2a1363 0%,#0d0b2b 45%,#090718 75%) no-repeat;min-height:100vh;
+  padding-bottom:env(safe-area-inset-bottom)}
+.wrap{max-width:640px;margin:0 auto;padding:16px}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:16px}
+h1{font-size:1.25rem;letter-spacing:.08em;background:linear-gradient(90deg,#c4b5fd,#60a5fa);
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+h2{font-size:1rem;margin-bottom:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+label.f{display:block;font-size:.85rem;color:var(--muted);margin:12px 0 6px}
+textarea,input[type=text],input[type=url]{width:100%;background:#0c0921;border:1px solid var(--line);border-radius:10px;
+  color:var(--text);font:inherit;font-size:16px;padding:11px}
+textarea{min-height:100px;resize:vertical}
+button,.btn{min-height:46px;border:1px solid var(--line);border-radius:12px;background:#1d1742;color:var(--text);
+  font:inherit;font-weight:600;padding:8px 14px;cursor:pointer;touch-action:manipulation}
+button:disabled{opacity:.4;cursor:not-allowed}
+.primary{background:var(--grad);border:0}
+.full{width:100%;margin-top:10px}
+:focus-visible{outline:2px solid #a78bfa;outline-offset:2px}
+.row{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
+.seg input{position:absolute;opacity:0}
+.seg label{position:relative}
+.seg span{display:block;text-align:center;border:1px solid var(--line);border-radius:12px;padding:11px 4px;cursor:pointer;background:#0c0921}
+.seg input:checked+span{background:var(--grad);border-color:transparent}
+.seg input:focus-visible+span{outline:2px solid #a78bfa}
+.upload{display:block;text-align:center;border:1px dashed #6d5bd0;border-radius:12px;padding:14px;cursor:pointer}
+.upload input{position:absolute;width:1px;height:1px;opacity:0}
+.upload:focus-within{outline:2px solid #a78bfa}
+.thumb{margin-top:10px;text-align:center}
+.thumb img{max-width:100%;max-height:180px;border-radius:10px;display:block;margin:0 auto 8px}
+[hidden]{display:none!important}
+.check{display:flex;align-items:center;gap:10px;min-height:44px}
+.check input{width:22px;height:22px;accent-color:#7c3aed}
+.hint{font-size:.8rem;color:var(--muted);margin-top:8px}
+#stage{width:100%;margin:0 auto;aspect-ratio:9/16;max-width:280px;background:#05040f;border:1px solid var(--line);
+  border-radius:14px;display:flex;align-items:center;justify-content:center;text-align:center;overflow:hidden}
+#stage.wide{aspect-ratio:16/9;max-width:100%}
+#stage video{width:100%;height:100%;object-fit:contain}
+#empty,#loading{padding:16px;color:var(--muted)}
+.spin{width:38px;height:38px;border:4px solid var(--line);border-top-color:#8b5cf6;border-radius:50%;
+  margin:0 auto 10px;animation:s 1s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+#msg{margin-top:10px;padding:10px 12px;border-radius:10px;font-size:.9rem;border:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}
+#msg.err{border-color:#f87171;color:#fecaca}
+summary{cursor:pointer;font-weight:600;min-height:32px}
+pre{background:#05040f;border-radius:10px;padding:10px;font-size:.72rem;overflow-x:auto;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>AI VIDEO STUDIO</h1>
+  <button id="langBtn" type="button">हिन्दी</button>
+</header>
+
+<main>
+<section class="card">
+  <div class="row seg" role="radiogroup">
+    <label><input type="radio" name="mode" value="text" checked><span data-i="textMode">Text to Video</span></label>
+    <label><input type="radio" name="mode" value="image"><span data-i="imageMode">Image to Video</span></label>
+  </div>
+
+  <div id="imageBox" hidden>
+    <label class="f" data-i="srcImg">Image to animate</label>
+    <label class="upload"><input type="file" id="srcFile" accept="image/*"><span data-i="upload">📷 Upload reference image</span></label>
+    <div class="thumb" id="srcThumb" hidden><img alt=""><button type="button" data-i="remove">Remove image</button></div>
+  </div>
+
+  <label class="f" for="prompt" data-i="promptLabel">Describe your video</label>
+  <textarea id="prompt" maxlength="1500" data-p="promptPh"></textarea>
+
+  <label class="f" for="negative" data-i="negLabel">Things to avoid (optional)</label>
+  <input type="text" id="negative" data-p="negPh">
+</section>
+
+<section class="card">
+  <h2 data-i="charTitle">Character consistency</h2>
+  <label class="check"><input type="checkbox" id="useChar"><span data-i="useChar">Use the same character</span></label>
+  <div id="charBox" hidden>
+    <label class="f" for="charName" data-i="charName">Character name</label>
+    <input type="text" id="charName" data-p="charNamePh">
+    <label class="f" for="charDesc" data-i="charDesc">Face, hair, clothes, age</label>
+    <textarea id="charDesc" data-p="charDescPh"></textarea>
+    <label class="f" data-i="charImg">Character photo (optional)</label>
+    <label class="upload"><input type="file" id="charFile" accept="image/*"><span data-i="upload">📷 Upload reference image</span></label>
+    <div class="thumb" id="charThumb" hidden><img alt=""><button type="button" data-i="remove">Remove image</button></div>
+    <p class="hint" data-i="charHint">The description is added to every prompt. Exact face matching depends on the AI model you connect.</p>
+  </div>
+</section>
+
+<section class="card">
+  <h2 data-i="ratio">Aspect ratio</h2>
+  <div class="row seg">
+    <label><input type="radio" name="ratio" value="9:16" checked><span>📱 9:16</span></label>
+    <label><input type="radio" name="ratio" value="16:9"><span>🖥️ 16:9</span></label>
+  </div>
+  <h2 data-i="duration" style="margin-top:14px">Duration (seconds)</h2>
+  <div class="row seg">
+    <label><input type="radio" name="dur" value="3"><span>3</span></label>
+    <label><input type="radio" name="dur" value="5" checked><span>5</span></label>
+    <label><input type="radio" name="dur" value="8"><span>8</span></label>
+    <label><input type="radio" name="dur" value="10"><span>10</span></label>
+  </div>
+  <button type="button" class="primary full" id="genBtn" data-i="generate">✨ Generate Video</button>
+  <button type="button" class="full" id="copyBtn" data-i="copy">📋 Copy full prompt</button>
+</section>
+
+<section class="card" id="previewCard">
+  <h2 data-i="preview">Video preview</h2>
+  <div id="stage">
+    <div id="empty" data-i="empty">Your generated video will appear here.</div>
+    <div id="loading" hidden><div class="spin"></div><div data-i="working">Generating…</div><div id="timer">0s</div></div>
+    <video id="video" controls playsinline preload="metadata" hidden></video>
+  </div>
+  <div id="msg" role="status" hidden></div>
+  <button type="button" class="full" id="cancelBtn" data-i="cancel" hidden>Cancel</button>
+  <button type="button" class="primary full" id="dlBtn" data-i="download" disabled>⬇️ Download video</button>
+</section>
+
+<details class="card" id="apiPanel">
+  <summary data-i="apiTitle">⚙️ Connect a video API</summary>
+  <label class="f" for="endpoint" data-i="apiUrl">Your backend URL</label>
+  <input type="url" id="endpoint" placeholder="https://your-server.example.com/generate">
+  <button type="button" class="full" id="saveBtn" data-i="save">Save URL</button>
+  <p class="hint" data-i="apiHint">No video can be made until a real API is connected. Never put secret API keys or tokens in this page: anyone can read them. Keep them on your backend.</p>
+  <p class="hint" data-i="apiContract">Your backend receives this JSON by POST:</p>
+<pre>{
+  "mode": "text" | "image",
+  "prompt": "...",
+  "negative_prompt": "...",
+  "aspect_ratio": "9:16",
+  "duration": 5,
+  "language": "en" | "hi",
+  "image": "data:image/jpeg;base64,..." | null,
+  "character": {"name","description","image"} | null
+}</pre>
+  <p class="hint" data-i="apiReply">It must reply with one of these:</p>
+<pre>1) {"video_url": "https://.../video.mp4"}
+2) {"status_url": "https://.../job/123"}
+   status_url returns:
+   {"status": "processing"}
+   {"status": "done", "video_url": "..."}
+   {"status": "failed", "error": "..."}
+3) The video file itself (Content-Type: video/mp4)</pre>
+</details>
+</main>
+</div>
+
+<script>
+'use strict';
+/* ============================================================
+   1. API CONNECTION  ← CONNECT YOUR VIDEO API HERE
+   Option A: paste your backend URL in the app's settings panel,
+             or set it in DEFAULT_ENDPOINT below.
+   Option B: replace the body of generateVideo() with your own
+             code. It must return a video URL or a Blob.
+   Never write an API key or token in this file.
+   ============================================================ */
+const DEFAULT_ENDPOINT = '';
+const POLL_MS = 5000;
+const TIMEOUT_MS = 15 * 60 * 1000;
+
+async function generateVideo(request, endpoint, signal) {
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(request),
+    signal
+  });
+  let data = await readReply(res);
+
+  while (!(data instanceof Blob)) {
+    if (data.status === 'failed' || data.error) throw new Error(data.error || t('failed'));
+    if (data.video_url) return new URL(data.video_url, res.url || endpoint).href;
+    if (!data.status_url) throw new Error(t('badReply'));
+    const statusUrl = new URL(data.status_url, res.url || endpoint).href;
+    await wait(POLL_MS, signal);
+    const next = await readReply(await fetch(statusUrl, { signal }));
+    if (!(next instanceof Blob) && !next.status_url) next.status_url = statusUrl;
+    data = next;
+  }
+  return data;
+}
+
+async function readReply(res) {
+  if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + (await res.text()).slice(0, 200));
+  const type = res.headers.get('content-type') || '';
+  if (type.startsWith('video/')) return res.blob();
+  try { return await res.json(); } catch (e) { throw new Error(t('badReply')); }
+}
+
+function wait(ms, signal) {
+  return new Promise((resolve, reject) => {
+    const stop = () => { clearTimeout(id); reject(new DOMException('', 'AbortError')); };
+    const id = setTimeout(() => { signal.removeEventListener('abort', stop); resolve(); }, ms);
+    if (signal.aborted) return stop();
+    signal.addEventListener('abort', stop, { once: true });
+  });
+}
+
+/* ============ 2. LANGUAGE ============ */
+const HI = {
+  textMode:'टेक्स्ट से वीडियो', imageMode:'इमेज से वीडियो', srcImg:'जिस इमेज को वीडियो बनाना है',
+  upload:'📷 रेफरेंस इमेज अपलोड करें', remove:'इमेज हटाएँ', promptLabel:'अपना वीडियो बताइए',
+  promptPh:'जैसे: बारिश की रात में पुरानी हवेली, कैमरा धीरे-धीरे दरवाज़े की ओर बढ़ता है',
+  negLabel:'क्या नहीं चाहिए (वैकल्पिक)', negPh:'धुंधलापन, टेक्स्ट, वॉटरमार्क',
+  charTitle:'कैरेक्टर एक जैसा रखें', useChar:'हर बार वही कैरेक्टर इस्तेमाल करें', charName:'कैरेक्टर का नाम',
+  charNamePh:'जैसे: मीरा', charDesc:'चेहरा, बाल, कपड़े, उम्र', charDescPh:'जैसे: 25 साल, लंबे काले बाल, लाल साड़ी',
+  charImg:'कैरेक्टर की फोटो (वैकल्पिक)', charHint:'यह विवरण हर प्रॉम्प्ट में जुड़ता है। चेहरा कितना मिलेगा, यह जुड़े हुए AI मॉडल पर निर्भर है।',
+  ratio:'आस्पेक्ट रेशियो', duration:'अवधि (सेकंड)', generate:'✨ वीडियो बनाएँ', copy:'📋 पूरा प्रॉम्प्ट कॉपी करें',
+  preview:'वीडियो प्रीव्यू', empty:'आपका बना हुआ वीडियो यहाँ दिखेगा।', working:'वीडियो बन रहा है…', cancel:'रद्द करें',
+  download:'⬇️ वीडियो डाउनलोड करें', apiTitle:'⚙️ वीडियो API जोड़ें', apiUrl:'आपका बैकएंड URL', save:'URL सेव करें',
+  apiHint:'असली API जोड़े बिना कोई वीडियो नहीं बनेगा। इस पेज में गुप्त API key या token कभी न डालें, कोई भी पढ़ सकता है। उन्हें बैकएंड पर रखें।',
+  apiContract:'आपके बैकएंड को POST से यह JSON मिलता है:', apiReply:'जवाब इनमें से एक होना चाहिए:',
+  needPrompt:'पहले वीडियो का विवरण लिखें।', needImage:'पहले एक इमेज अपलोड करें।',
+  noApi:'अभी कोई वीडियो API नहीं जुड़ी है, इसलिए वीडियो नहीं बन सकता। नीचे "वीडियो API जोड़ें" में अपना URL डालें, या प्रॉम्प्ट कॉपी करके किसी फ्री वीडियो टूल में इस्तेमाल करें।',
+  done:'वीडियो तैयार है।', failed:'वीडियो नहीं बन पाया।', badReply:'API का जवाब सही फ़ॉर्मेट में नहीं है।',
+  network:'API से संपर्क नहीं हुआ। इंटरनेट, URL और CORS सेटिंग जाँचें।', cancelled:'रद्द किया गया।', timeout:'बहुत समय लग गया। दोबारा कोशिश करें।',
+  copied:'प्रॉम्प्ट कॉपी हो गया।', saved:'URL सेव हो गया।', badUrl:'https:// से शुरू होने वाला सही URL डालें।',
+  badImage:'यह इमेज खुल नहीं पाई। JPG या PNG चुनें।', badVideo:'वीडियो फ़ाइल चल नहीं पाई।',
+  opened:'वीडियो नए टैब में खुलेगा। वहाँ से सेव करें।'
+};
+const EN = {
+  needPrompt:'Write a video description first.', needImage:'Upload an image first.',
+  noApi:'No video API is connected yet, so no video can be made. Add your URL under "Connect a video API" below, or copy the prompt and use it in a free video tool.',
+  done:'Your video is ready.', failed:'Video generation failed.', badReply:'The API reply is not in the expected format.',
+  network:'Could not reach the API. Check your internet, the URL and CORS settings.', cancelled:'Cancelled.', timeout:'This took too long. Please try again.',
+  copied:'Prompt copied.', saved:'URL saved.', badUrl:'Enter a valid URL starting with https://',
+  badImage:'Could not open this image. Choose a JPG or PNG.', badVideo:'The video file could not be played.',
+  opened:'The video opens in a new tab. Save it from there.'
+};
+
+const $ = id => document.getElementById(id);
+const all = s => document.querySelectorAll(s);
+const picked = name => document.querySelector('input[name="' + name + '"]:checked').value;
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+};
+
+let lang = 'en';
+all('[data-i]').forEach(el => EN[el.dataset.i] = el.textContent);
+all('[data-p]').forEach(el => EN[el.dataset.p] = el.dataset.p === 'promptPh'
+  ? 'e.g. An old mansion on a rainy night, camera slowly moves toward the door'
+  : ({ negPh:'blur, text, watermark', charNamePh:'e.g. Meera', charDescPh:'e.g. 25 years old, long black hair, red saree' })[el.dataset.p]);
+
+const t = k => (lang === 'hi' ? HI[k] : EN[k]) || k;
+
+function setLang(l) {
+  lang = l;
+  document.documentElement.lang = l;
+  all('[data-i]').forEach(el => el.textContent = t(el.dataset.i));
+  all('[data-p]').forEach(el => el.placeholder = t(el.dataset.p));
+  $('langBtn').textContent = l === 'en' ? 'हिन्दी' : 'English';
+  $('msg').hidden = true;
+  store.set('avs_lang', l);
+}
+
+function say(key, isError, extra) {
+  const m = $('msg');
+  m.textContent = t(key) + (extra ? '\n' + extra : '');
+  m.className = isError ? 'err' : '';
+  m.hidden = false;
+}
+
+/* ============ 3. IMAGES (resized to save phone memory) ============ */
+const images = { src: null, char: null };
+
+async function shrink(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const k = Math.min(1, 1024 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k);
+    c.height = Math.round(img.naturalHeight * k);
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.85);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+['src', 'char'].forEach(key => {
+  const input = $(key + 'File'), thumb = $(key + 'Thumb'), img = thumb.querySelector('img');
+  input.addEventListener('change', async () => {
+    if (!input.files[0]) return;
+    try {
+      images[key] = await shrink(input.files[0]);
+      img.src = images[key];
+      thumb.hidden = false;
+    } catch (e) { say('badImage', true); $('previewCard').scrollIntoView(); }
+    input.value = '';
+  });
+  thumb.querySelector('button').addEventListener('click', () => {
+    images[key] = null;
+    img.removeAttribute('src');
+    thumb.hidden = true;
+  });
+});
+
+/* ============ 4. REQUEST ============ */
+function characterText() {
+  if (!$('useChar').checked) return '';
+  const n = $('charName').value.trim(), d = $('charDesc').value.trim();
+  if (!n && !d) return '';
+  return 'Same character in every shot: ' + [n, d].filter(Boolean).join(', ') + '.';
+}
+
+function buildRequest() {
+  const mode = picked('mode');
+  return {
+    mode,
+    prompt: [$('prompt').value.trim(), characterText()].filter(Boolean).join('\n'),
+    negative_prompt: $('negative').value.trim(),
+    aspect_ratio: picked('ratio'),
+    duration: Number(picked('dur')),
+    language: lang,
+    image: mode === 'image' ? images.src : null,
+    character: $('useChar').checked
+      ? { name: $('charName').value.trim(), description: $('charDesc').value.trim(), image: images.char }
+      : null
+  };
+}
+
+/* ============ 5. GENERATE / PREVIEW / DOWNLOAD ============ */
+const video = $('video');
+let videoUrl = null, controller = null;
+
+function clearVideo() {
+  video.pause();
+  video.removeAttribute('src');
+  video.load();
+  video.hidden = true;
+  if (videoUrl && videoUrl.startsWith('blob:')) URL.revokeObjectURL(videoUrl);
+  videoUrl = null;
+  $('dlBtn').disabled = true;
+}
+
+function setStage(ratio) { $('stage').classList.toggle('wide', ratio === '16:9'); }
+
+$('genBtn').addEventListener('click', async () => {
+  const req = buildRequest();
+  const endpoint = store.get('avs_api') || $('endpoint').value.trim() || DEFAULT_ENDPOINT;
+  $('previewCard').scrollIntoView({ behavior: 'smooth' });
+
+  if (!$('prompt').value.trim()) return say('needPrompt', true);
+  if (req.mode === 'image' && !req.image) return say('needImage', true);
+  if (!endpoint) { $('apiPanel').open = true; return say('noApi', true); }
+
+  clearVideo();
+  setStage(req.aspect_ratio);
+  $('msg').hidden = true;
+  $('empty').hidden = true;
+  $('loading').hidden = false;
+  $('cancelBtn').hidden = false;
+  $('genBtn').disabled = true;
+
+  controller = new AbortController();
+  let timedOut = false, secs = 0;
+  $('timer').textContent = '0s';
+  const tick = setInterval(() => $('timer').textContent = ++secs + 's', 1000);
+  const limit = setTimeout(() => { timedOut = true; controller.abort(); }, TIMEOUT_MS);
+
+  try {
+    const result = await generateVideo(req, endpoint, controller.signal);
+    videoUrl = result instanceof Blob ? URL.createObjectURL(result) : result;
+    video.src = videoUrl;
+    video.hidden = false;
+  } catch (e) {
+    $('empty').hidden = false;
+    if (e.name === 'AbortError') say(timedOut ? 'timeout' : 'cancelled', true);
+    else if (e instanceof TypeError) say('network', true);
+    else say('failed', true, e.message);
+  } finally {
+    clearInterval(tick);
+    clearTimeout(limit);
+    $('loading').hidden = true;
+    $('cancelBtn').hidden = true;
+    $('genBtn').disabled = false;
+  }
+});
+
+/* "Ready" and Download appear only after a real video has loaded. */
+video.addEventListener('loadedmetadata', () => { $('dlBtn').disabled = false; say('done'); });
+video.addEventListener('error', () => {
+  if (!videoUrl) return;
+  clearVideo();
+  $('empty').hidden = false;
+  say('badVideo', true);
+});
+
+$('cancelBtn').addEventListener('click', () => controller && controller.abort());
+
+$('dlBtn').addEventListener('click', async () => {
+  const url = videoUrl;
+  if (!url) return;
+  $('dlBtn').disabled = true;
+  let href = url, temp = null;
+  try {
+    if (!url.startsWith('blob:')) {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error();
+      href = temp = URL.createObjectURL(await res.blob());
+    }
+    const a = document.createElement('a');
+    a.href = href;
+    a.download = 'ai-video-' + Date.now() + '.mp4';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  } catch (e) {
+    window.open(url, '_blank', 'noopener');
+    say('opened');
+  }
+  if (temp) setTimeout(() => URL.revokeObjectURL(temp), 60000);
+  $('dlBtn').disabled = false;
+});
+
+/* ============ 6. UI EVENTS ============ */
+all('input[name="mode"]').forEach(r => r.addEventListener('change', () => $('imageBox').hidden = picked('mode') !== 'image'));
+all('input[name="ratio"]').forEach(r => r.addEventListener('change', () => { if (!videoUrl) setStage(r.value); }));
+$('useChar').addEventListener('change', e => $('charBox').hidden = !e.target.checked);
+$('langBtn').addEventListener('click', () => setLang(lang === 'en' ? 'hi' : 'en'));
+
+$('copyBtn').addEventListener('click', async () => {
+  $('previewCard').scrollIntoView({ behavior: 'smooth' });
+  if (!$('prompt').value.trim()) return say('needPrompt', true);
+  const r = buildRequest();
+  const text = r.prompt + '\nAspect ratio: ' + r.aspect_ratio + '\nDuration: ' + r.duration + ' seconds' +
+    (r.negative_prompt ? '\nAvoid: ' + r.negative_prompt : '');
+  try { await navigator.clipboard.writeText(text); say('copied'); }
+  catch (e) { const m = $('msg'); m.textContent = text; m.className = ''; m.hidden = false; }
+});
+
+$('saveBtn').addEventListener('click', () => {
+  const v = $('endpoint').value.trim();
+  if (v && !/^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1))/.test(v)) return say('badUrl', true);
+  store.set('avs_api', v);
+  say('saved');
+  $('previewCard').scrollIntoView({ behavior: 'smooth' });
+});
+
+$('endpoint').value = store.get('avs_api') || DEFAULT_ENDPOINT;
+setLang(store.get('avs_lang') === 'hi' ? 'hi' : 'en');
+</script>
+</body>
+</html>
